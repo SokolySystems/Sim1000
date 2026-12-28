@@ -128,6 +128,8 @@ impl FlightPlan {
         if matches!(command, PlanCommand::Invert) {
             self.fly_back(here);
         }
+        // Take up the updated leg right away so course and deviation appear on the same step.
+        self.take_up();
         Ok(outcome.plan_changed)
     }
 

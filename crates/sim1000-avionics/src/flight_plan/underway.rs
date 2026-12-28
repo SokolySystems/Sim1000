@@ -53,12 +53,16 @@ impl FlightPlan {
         let east = variation(readings, now).valid();
         self.seen = moving.map(|moving| Seen { moving, east });
         if let Some(moving) = moving {
-            let _outcome = self.navigation.step(&moving);
-            // Assumed: on an approach the scale is that near an airport until its own is here.
-            let phase = Phase::of(&self.navigation, moving.at).unwrap_or(Phase::Terminal);
-            let scale = CourseScale::next(self.scale, moving.at, phase);
-            self.scale = self.navigation.active().map(|_| scale);
+            self.step_navigation(&moving);
         }
+    }
+
+    pub(super) fn step_navigation(&mut self, moving: &Moving) {
+        let _outcome = self.navigation.step(moving);
+        // Assumed: on an approach the scale is that near an airport until its own is here.
+        let phase = Phase::of(&self.navigation, moving.at).unwrap_or(Phase::Terminal);
+        let scale = CourseScale::next(self.scale, moving.at, phase);
+        self.scale = self.navigation.active().map(|_| scale);
     }
 
     /// The course along the active leg with the aircraft `at` this place, where magnetic north lies `east` of
