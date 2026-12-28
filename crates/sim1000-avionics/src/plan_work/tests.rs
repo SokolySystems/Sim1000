@@ -66,8 +66,8 @@ impl Tried {
 
     /// Enters a name of one letter, which is so many clicks from the blank.
     fn letter(&mut self, clicks: i8) {
-        self.work.small(1);
-        self.work.small(clicks);
+        self.work.small(1, self.plan.navigation());
+        self.work.small(clicks, self.plan.navigation());
         self.enter();
     }
 
@@ -120,7 +120,7 @@ fn the_large_ring_leads_the_cursor_over_the_points() {
     tried.work.leave();
     tried.large(1);
     assert_eq!(tried.at(), "nowhere");
-    tried.work.small(3);
+    tried.work.small(3, tried.plan.navigation());
     assert_eq!(tried.window(), None);
 
     // Where the plan has nothing yet, only a point of the crew can be entered.
@@ -183,14 +183,14 @@ fn the_line_of_the_cursor_is_always_shown() {
 fn a_waypoint_of_the_crew_comes_before_the_one_at_the_cursor() {
     let mut tried = Tried::new();
     tried.large(2);
-    tried.work.small(1);
+    tried.work.small(1, tried.plan.navigation());
     let Some(PlanWindow::Entry { entry, point, .. }) = tried.window() else {
         panic!("{:?}", tried.window());
     };
     assert_eq!((entry, point), (Entry::of(None), None));
     // BARN, letter by letter.
     for clicks in [2, 1, 18, 14] {
-        tried.work.small(clicks);
+        tried.work.small(clicks, tried.plan.navigation());
         tried.large(1);
     }
     let Some(PlanWindow::Entry { point, .. }) = tried.window() else {
@@ -202,7 +202,7 @@ fn a_waypoint_of_the_crew_comes_before_the_one_at_the_cursor() {
     assert_eq!(tried.names(), ["AAAA", "ONE", "BARN", "TWO", "BBBB"]);
     assert_eq!(tried.at(), "TWO");
     // Three clicks at once open it and turn twice, to a B.
-    tried.work.small(3);
+    tried.work.small(3, tried.plan.navigation());
     tried.enter();
     assert_eq!(tried.names(), ["AAAA", "ONE", "BARN", "B", "TWO", "BBBB"]);
 
@@ -246,7 +246,7 @@ fn a_name_that_nobody_knows_becomes_a_waypoint_where_the_aircraft_is() {
     tried.large(1);
     tried.large(0);
     assert_eq!(tried.asks(), question(false));
-    tried.work.small(-1);
+    tried.work.small(-1, tried.plan.navigation());
     assert_eq!(tried.asks(), question(true));
     tried.enter();
     assert_eq!(tried.names(), ["AAAA", "C", "ONE", "TWO", "BBBB"]);
@@ -274,16 +274,16 @@ fn without_a_place_for_it_none_is_made() {
 fn an_entry_can_be_left() {
     let mut tried = Tried::new();
     tried.large(1);
-    tried.work.small(1);
+    tried.work.small(1, tried.plan.navigation());
     tried.enter();
     assert_eq!((tried.window(), tried.names().len()), (None, 4));
-    tried.work.small(3);
+    tried.work.small(3, tried.plan.navigation());
     assert!(tried.window().is_some());
     assert!(tried.clear());
     assert_eq!((tried.window(), tried.at()), (None, String::from("ONE")));
     // Nor does the key that confirms, or no click.
     tried.enter();
-    tried.work.small(0);
+    tried.work.small(0, tried.plan.navigation());
     assert_eq!((tried.window(), tried.names().len()), (None, 4));
 }
 
@@ -341,7 +341,7 @@ fn what_the_plan_does_not_allow_is_said() {
     assert_eq!(tried.window(), told(PlanFault::Invalid));
     // Nothing else happens until it is closed.
     tried.large(1);
-    tried.work.small(1);
+    tried.work.small(1, tried.plan.navigation());
     assert_eq!(tried.window(), told(PlanFault::Invalid));
     tried.enter();
     assert_eq!((tried.window(), tried.at()), (None, String::from("AAAA")));

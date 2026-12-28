@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Fang Luo
 mod activate_past_end;
 mod compass;
+mod entry_pin;
 mod held;
 mod phases;
 mod status_box;
@@ -124,7 +125,11 @@ impl Flight {
 
     /// Takes a step in which this is done on the flight display.
     fn work(&mut self, acts: &[Act]) {
-        let on = Display::Flight;
+        self.work_on(Display::Flight, acts);
+    }
+
+    /// Takes a step in which this is done on the given display.
+    fn work_on(&mut self, on: Display, acts: &[Act]) {
         let hands: Vec<_> = acts.iter().map(|act| Hand { on, act: *act }).collect();
         self.now = self.now.after(STEP);
         let (now, deck) = (self.now, &mut self.deck);
