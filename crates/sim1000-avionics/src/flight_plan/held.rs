@@ -275,14 +275,14 @@ impl FlightPlan {
     /// Takes up the leg as it is now, so that its line is there with the next picture.
     pub(super) fn take_up(&mut self) {
         if let Some(seen) = self.seen {
-            self.take_up_at(seen.moving.at);
+            self.step_navigation(&seen.moving);
         }
     }
 
-    /// The same as if the aircraft were at this place.
+    /// Steps navigation at a synthetic place without advancing the CDI scale ramp.
     fn take_up_at(&mut self, at: LatLon) {
         if let Some(seen) = self.seen {
-            self.step_navigation(&Moving { at, ..seen.moving });
+            let _outcome = self.navigation.step(&Moving { at, ..seen.moving });
         }
     }
 
