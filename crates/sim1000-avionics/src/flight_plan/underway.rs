@@ -53,13 +53,19 @@ impl FlightPlan {
         let east = variation(readings, now).valid();
         self.seen = moving.map(|moving| Seen { moving, east });
         if let Some(moving) = moving {
-            let _outcome = self.navigation.step(&moving);
-            // Assumed: on an approach the scale is that near an airport until its own is here.
-            self.phase = self.phase_at(Some(moving.at));
-            let phase = self.phase.unwrap_or(Phase::Terminal);
-            let scale = CourseScale::next(self.scale, moving.at, phase);
-            self.scale = self.navigation.active().map(|_| scale);
+            self.go_on(&moving);
         }
+    }
+
+    /// Goes on along the plan, and brings the phase of the flight and the scale of the bar to where the aircraft
+    /// is. That is for the place where it really is: the scale changes with the way that was flown.
+    pub(super) fn go_on(&mut self, moving: &Moving) {
+        let _outcome = self.navigation.step(moving);
+        // Assumed: on an approach the scale is that near an airport until its own is here.
+        self.phase = self.phase_at(Some(moving.at));
+        let phase = self.phase.unwrap_or(Phase::Terminal);
+        let scale = CourseScale::next(self.scale, moving.at, phase);
+        self.scale = self.navigation.active().map(|_| scale);
     }
 
     /// The phase of the flight with the aircraft `at` this place. While none is known the last one stays, as in
