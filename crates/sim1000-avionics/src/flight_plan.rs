@@ -139,10 +139,17 @@ impl FlightPlan {
         if let Some(behind) = behind {
             self.fly_back(&behind, here);
         }
-        if is_turned || outcome.active_changed {
+        // One to the leg that is flown already does not change which that is, and begins its line anew.
+        let begins_a_leg = matches!(
+            command,
+            PlanCommand::Activate(_)
+                | PlanCommand::DirectTo { .. }
+                | PlanCommand::DirectToPoint { .. }
+        );
+        if is_turned || begins_a_leg || outcome.active_changed {
             self.take_up();
         }
-        self.phase = self.phase_at(None);
+        self.settle();
         Ok(outcome.plan_changed)
     }
 
@@ -190,7 +197,14 @@ impl FlightPlan {
     pub(crate) fn clear(&mut self) {
         // It is refused when nothing is there, and that is as good.
         let _refused = carry_out(&mut self.navigation, &PlanCommand::Clear, &Here::default());
+        self.settle();
+    }
+
+    /// Without a leg nothing stays of what belonged to the last one, so that it does not go over to another
+    /// plan while no place is known.
+    fn settle(&mut self) {
         self.phase = self.phase_at(None);
+        self.scale = self.scale.filter(|_| self.navigation.active().is_some());
     }
 }
 

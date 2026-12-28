@@ -17,7 +17,7 @@ fn opened_on(on: Display) -> Flight {
     flight
 }
 
-/// [2: FPL-123] [2: PFD-116]
+/// [2: PFD-116]
 #[test]
 fn a_leg_that_is_activated_has_its_course_and_its_bar() {
     for (on, cursor) in [
@@ -38,6 +38,29 @@ fn a_leg_that_is_activated_has_its_course_and_its_bar() {
         flight.at = None;
         flight.step();
         assert_eq!(course(&flight).phase, phase, "{on:?}");
+    }
+}
+
+/// Both displays ask about the same leg, and both are answered.
+///
+/// [2: PFD-116]
+#[test]
+fn a_leg_that_is_activated_twice_keeps_its_course_and_its_bar() {
+    let mut flight = opened_on(Display::Flight);
+    flight.work_on(
+        Display::MultiFunction,
+        &[Act::FlightPlan, Act::PushFms, Act::LargeFms(1), Act::Menu],
+    );
+    flight.work_on(Display::Flight, &[Act::LargeFms(1), Act::Menu]);
+    for on in [Display::Flight, Display::MultiFunction] {
+        flight.work_on(on, &[Act::Enter]);
+    }
+    for on in [Display::Flight, Display::MultiFunction] {
+        flight.work_on(on, &[Act::Enter]);
+        assert_eq!(flight.goal(), "ONE", "{on:?}");
+        let there = course(&flight);
+        assert_eq!(there.degrees, Some(360), "{on:?}");
+        assert!(there.deviation.is_some(), "{on:?}");
     }
 }
 

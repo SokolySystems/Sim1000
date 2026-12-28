@@ -47,13 +47,15 @@ impl Turns {
 
 impl FlightPlan {
     /// Goes on to the next leg where the one that is flown is over. `altitude` is what the altimeter
-    /// shows. Without a place, or a direction in which the aircraft moves, nothing is over.
+    /// shows. Without a place, or a direction in which the aircraft moves, nothing is over; a place alone tells
+    /// the phase of the flight.
     pub(crate) fn follow(&mut self, now: Time, readings: &Readings<'_>, altitude: Option<Feet>) {
         let moving = moving(now, readings, altitude, &self.turns);
         let east = variation(readings, now).valid();
         self.seen = moving.map(|moving| Seen { moving, east });
-        if let Some(moving) = moving {
-            self.go_on(&moving);
+        match moving {
+            Some(moving) => self.go_on(&moving),
+            None => self.phase = self.phase_at(here(readings, now)),
         }
     }
 
