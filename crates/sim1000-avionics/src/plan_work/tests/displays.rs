@@ -400,7 +400,6 @@ fn a_leg_is_activated_on_either_display() {
 fn a_plan_that_is_turned_round_becomes_active() {
     let mut points = UserPoints::default();
     assert!(points.make(name("B"), LatLon::new(1.0, 0.0)));
-    assert!(points.make(name("C"), LatLon::new(2.0, 0.0)));
     let mut deck = Box::<Deck>::default();
     deck.take_user_points(&points);
     let mut flown = Flown {
@@ -410,27 +409,34 @@ fn a_plan_that_is_turned_round_becomes_active() {
     let on = Display::MultiFunction;
     flown.work(on, &[Act::FlightPlan, Act::PushFms]);
     flown.work(on, &ENTER_B);
-    flown.work(on, &[Act::SmallFms(4), Act::Enter]);
     assert_eq!(flown.deck.navigation().active(), None);
-    // Without a cursor, Menu opens on Delete (0) -> Invert (1).
+    // Single-point plan: without a cursor, Menu opens on Delete (0) -> Invert (1).
     flown.work(on, &[Act::PushFms, Act::Menu, Act::LargeFms(1)]);
     flown.work(on, &[Act::Enter, Act::Enter]);
-    fn names(flown: &Flown) -> Vec<&str> {
-        flown
-            .deck
-            .navigation()
-            .plan()
-            .legs()
-            .iter()
-            .map(|leg| leg.point().unwrap().ident.as_str())
-            .collect()
-    }
-    assert_eq!(names(&flown), ["C", "B"]);
     assert_eq!(flown.deck.navigation().active_place(), Some(0));
+}
 
-    // Turned round again, C is the last point: nothing leads back from there.
-    flown.work(on, &[Act::Menu, Act::LargeFms(1), Act::Enter, Act::Enter]);
-    assert_eq!(names(&flown), ["B", "C"]);
-    let goal = flown.deck.navigation().active().unwrap().leg().ends_at();
-    assert_eq!(goal.unwrap().ident.as_str(), "C");
+/// [2: FPL-221]
+#[test]
+fn hand_built_plan_activates_first_leg_on_second_waypoint() {
+    let mut points = UserPoints::default();
+    assert!(points.make(name("B"), LatLon::new(1.0, 0.0)));
+    assert!(points.make(name("C"), LatLon::new(2.0, 0.0)));
+    assert!(points.make(name("D"), LatLon::new(3.0, 0.0)));
+    let mut deck = Box::<Deck>::default();
+    deck.take_user_points(&points);
+    let mut flown = Flown {
+        deck,
+        now: Time::START,
+    };
+    let on = Display::Flight;
+    flown.work(on, &[Act::FlightPlan]);
+    flown.work(on, &ENTER_B);
+    assert_eq!(flown.deck.navigation().active(), None);
+    // Second waypoint C activates leg B -> C (place 1).
+    flown.work(on, &[Act::SmallFms(4), Act::Enter]);
+    assert_eq!(flown.deck.navigation().active_place(), Some(1));
+    // Third waypoint D leaves leg B -> C active.
+    flown.work(on, &[Act::SmallFms(5), Act::Enter]);
+    assert_eq!(flown.deck.navigation().active_place(), Some(1));
 }

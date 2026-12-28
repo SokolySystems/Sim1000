@@ -8,23 +8,29 @@ use super::*;
 use crate::flight_plan::{Held, Variation};
 use crate::navigation_status::Leg as Shown;
 
-/// Opens the page of the plan and takes `Invert Flight Plan` from its menu.
-fn turn_round(flight: &mut Flight) {
-    let acts = [
-        Act::FlightPlan,
-        Act::Menu,
-        Act::LargeFms(1),
-        Act::Enter,
-        Act::Enter,
-    ];
+/// Opens the page of the plan if needed and takes `Invert Flight Plan` from its menu.
+fn turn_round_again(flight: &mut Flight, open_page: bool) {
+    let acts = [Act::Menu, Act::LargeFms(1), Act::Enter, Act::Enter];
+    let mut hands = Vec::new();
     let on = Display::MultiFunction;
-    let hands = acts.map(|act| Hand { on, act });
+    if open_page {
+        hands.push(Hand {
+            on,
+            act: Act::FlightPlan,
+        });
+    }
+    hands.extend(acts.map(|act| Hand { on, act }));
     flight.now = flight.now.after(STEP);
     let (now, deck) = (flight.now, &mut flight.deck);
     flight.says.hand(flight.at, now, |readings| {
         let handed = HandedOver::new(Events::new().last(), readings);
         deck.step(now, handed, &hands).unwrap();
     });
+}
+
+/// Opens the page of the plan and takes `Invert Flight Plan` from its menu.
+fn turn_round(flight: &mut Flight) {
+    turn_round_again(flight, true);
 }
 
 fn order(flight: &Flight) -> Vec<&str> {
@@ -209,4 +215,43 @@ fn out_of_a_procedure_it_leads_back_from_where_the_aircraft_is() {
         let shown = shown(&mut flight).leg;
         assert_eq!(shown, between(leg.0, leg.1), "from {north}");
     }
+}
+
+/// Inverting an inactive two-point plan activates its first leg; inverting again keeps the last
+/// point active when nothing leads back from it.
+///
+/// [2: FPL-199] [2: FPL-220]
+#[test]
+fn inverting_an_inactive_two_point_plan_activates_it() {
+    let mut flight = Flight::new(&[]);
+    flight
+        .deck
+        .counted
+        .plan
+        .change(&|plan: &mut Plan<LEGS>, numbers| {
+            plan.add(
+                NavPoint::new(
+                    Ident::new("B").unwrap(),
+                    PointKind::User,
+                    LatLon::new(1.0, 0.0),
+                ),
+                numbers,
+            )?;
+            plan.add(
+                NavPoint::new(
+                    Ident::new("C").unwrap(),
+                    PointKind::User,
+                    LatLon::new(2.0, 0.0),
+                ),
+                numbers,
+            )
+        })
+        .unwrap();
+    assert_eq!(flight.deck.navigation().active(), None);
+    turn_round(&mut flight);
+    assert_eq!(order(&flight), ["C", "B"]);
+    assert_eq!(flight.deck.navigation().active_place(), Some(0));
+    turn_round_again(&mut flight, false);
+    assert_eq!(order(&flight), ["B", "C"]);
+    assert_eq!(flight.goal(), "C");
 }
