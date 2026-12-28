@@ -386,6 +386,13 @@ impl PlanWork {
         };
         let point = NavPoint::new(ident, PointKind::User, point.at);
         self.carry_out(&PlanCommand::Insert { point, before }, plan, here);
+        if self.step == Step::Nothing
+            && plan.navigation().active().is_none()
+            && let Some(second) = plan.navigation().plan().legs().get(1)
+        {
+            let id = second.id();
+            self.carry_out(&PlanCommand::Activate(id), plan, here);
+        }
     }
 
     /// Takes a leg out. The cursor goes to the line below, where the next one stands then.
