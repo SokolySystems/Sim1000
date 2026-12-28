@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Fang Luo
 mod activate_past_end;
+mod at_once;
 mod compass;
 mod data_bar;
 mod held;
@@ -127,7 +128,11 @@ impl Flight {
 
     /// Takes a step in which this is done on the flight display.
     fn work(&mut self, acts: &[Act]) {
-        let on = Display::Flight;
+        self.work_on(Display::Flight, acts);
+    }
+
+    /// The same on this display.
+    fn work_on(&mut self, on: Display, acts: &[Act]) {
         let hands: Vec<_> = acts.iter().map(|act| Hand { on, act: *act }).collect();
         self.now = self.now.after(STEP);
         let (now, deck) = (self.now, &mut self.deck);
