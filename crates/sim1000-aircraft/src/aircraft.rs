@@ -38,28 +38,30 @@ const CABIN: &str = "usd/c172s_detail.usdc";
 /// The panel of one of the simulator's liveries, whose bare sheet the screens stand on.
 pub(crate) const SHEET: &str = "usd/n172sp_panel.usdc";
 
-/// The model that the panel was made for: each file with its SHA-256. In another one the sheet and what is
-/// screwed to it may stand elsewhere, and cut through the frames of the screens.
-const MODEL: [(&str, &str); 5] = [
-    (
-        AIRFRAME,
-        "f5904a4344cc7db3154861c291656384f277644c807c91535f703ea485a32b68",
-    ),
-    (
-        EQUIPMENT,
-        "7476c0dbcf07e3bfa54c99f44099200a1bc68de3faefeb82a641ec6f2b6ba58c",
-    ),
+/// The frame and equipment are shared by both reviewed installations.
+const AIRFRAME_HASH: &str = "f5904a4344cc7db3154861c291656384f277644c807c91535f703ea485a32b68";
+const EQUIPMENT_HASH: &str = "7476c0dbcf07e3bfa54c99f44099200a1bc68de3faefeb82a641ec6f2b6ba58c";
+
+/// Each layer with the hashes of the original and surveyed models, in that order.
+/// The sheet and backing under all three screens have the same shape in both.
+/// Check whole columns so a known layer from the other installation cannot slip in.
+const MODEL: [(&str, &str, &str); 5] = [
+    (AIRFRAME, AIRFRAME_HASH, AIRFRAME_HASH),
+    (EQUIPMENT, EQUIPMENT_HASH, EQUIPMENT_HASH),
     (
         SKIN,
         "081af8d54da18a514087bc0a0a5e65e0d710d7daa1c58a169fb9f0ccb1a7d928",
+        "cef054c0fa822dc7a4bd5199bcb0317a65d9358d2d9e93a6159079c62c5bd05b",
     ),
     (
         CABIN,
         "dcfc3057b1a47a9ca71aa05ad816e6e8a3e998fbdcfa3d895539e0214b4bcc89",
+        "be6a4d949296b96012673045c9b3e4448839693e8f5b6939e41639f21950910b",
     ),
     (
         SHEET,
         "4c2be7479390f6ee37b1d1315f4ba1753cc87f751c9e9d06b237c467dafafb01",
+        "14d954ec01204c4ea637533142331362e438863a0c8c0ca9814022f798f272fd",
     ),
 ];
 
@@ -84,8 +86,10 @@ const AIRFRAME_NOTICE_FILE: &str = "notices/airframe.txt";
 const AIRFRAME_NOTICE: &str = include_str!("../notices/airframe.txt");
 /// Where it is said what the package was made from.
 const ORIGIN_FILE: &str = "notices/origin.txt";
-/// The revision of the simulator that this crate is built with.
+/// The original model in the standalone build of this crate.
 const SIMULATOR_REVISION: &str = "2f27a9ad2ca256f3aadd73254a745e7a2588f526";
+/// The model supplied when the simulator builds this crate against its local aircraft.
+const SURVEY_REVISION: &str = "6495b6e321e65104140057d3d9e32811d5a36eb6";
 
 /// An aircraft package that the simulator can load.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,6 +117,7 @@ impl Aircraft {
             .ok_or_else(missing(CONTROLS_FILE))?;
         let controls = panel::manifest(&serde_json::from_slice(controls)?)?;
 
+        let revision = model_revision(&base.manifest().assets)?;
         let mut files = kept_files(&base, &livery::texts(&liveries))?;
         for (path, bytes) in [
             (MODEL_ROOT, panel::layer().into_bytes()),
@@ -124,7 +129,7 @@ impl Aircraft {
             (livery::LIVERY_FILE, livery::description().into_bytes()),
             (SET_FILE, livery::set_file().into_bytes()),
             (AIRFRAME_NOTICE_FILE, AIRFRAME_NOTICE.as_bytes().to_vec()),
-            (ORIGIN_FILE, origin().into_bytes()),
+            (ORIGIN_FILE, origin(revision).into_bytes()),
         ] {
             files.insert(path.to_owned(), bytes);
         }
@@ -176,6 +181,28 @@ impl Aircraft {
     }
 }
 
+/// Identify the complete installation after the loader has verified the bytes of each file.
+fn model_revision(assets: &BTreeMap<String, AssetDigest>) -> Result<&'static str, AircraftError> {
+    let mut original = true;
+    let mut surveyed = true;
+    for (path, first, second) in MODEL {
+        let stated = assets.get(path).ok_or_else(missing(path))?;
+        original &= stated.sha256 == first;
+        surveyed &= stated.sha256 == second;
+        if !original && !surveyed {
+            return Err(AircraftError::ModelChanged {
+                path: path.to_owned(),
+                found: stated.sha256.clone(),
+            });
+        }
+    }
+    Ok(if original {
+        SIMULATOR_REVISION
+    } else {
+        SURVEY_REVISION
+    })
+}
+
 /// The files of `base` that the aircraft keeps. Left out are [`PARKED`], the list of the controls, which has
 /// one of our own in its place, and the files that the list of liveries names among its `texts`. Anything
 /// beyond that is an error.
@@ -184,22 +211,15 @@ fn kept_files(
     texts: &[&str],
 ) -> Result<BTreeMap<String, Vec<u8>>, AircraftError> {
     let mut files = BTreeMap::new();
-    for path in MODEL.map(|(path, _)| path).into_iter().chain(KEPT) {
+    for path in MODEL.map(|(path, ..)| path).into_iter().chain(KEPT) {
         let bytes = base.asset(path).ok_or_else(missing(path))?;
         files.insert(path.to_owned(), bytes.to_vec());
     }
-    for (path, stated) in &base.manifest().assets {
+    for path in base.manifest().assets.keys() {
         let left_out = [PARKED, CONTROLS_FILE, LIVERY_CATALOG_ASSET].contains(&path.as_str())
             || texts.contains(&path.as_str());
         if !left_out && !files.contains_key(path) {
             return Err(AircraftError::Unknown { path: path.clone() });
-        }
-        let known = MODEL.iter().find(|(name, _)| name == path);
-        if known.is_some_and(|(_, hash)| *hash != stated.sha256) {
-            return Err(AircraftError::ModelChanged {
-                path: path.clone(),
-                found: stated.sha256.clone(),
-            });
         }
     }
     Ok(files)
@@ -215,11 +235,11 @@ fn digest(bytes: &[u8]) -> AssetDigest {
 }
 
 /// What the package was made from and under which licence it stands.
-fn origin() -> String {
+fn origin(revision: &str) -> String {
     format!(
         "Made by sim1000-aircraft {} from the light single of the simulator Simulate,\n\
          https://github.com/SokolySystems/Simulate at revision\n\
-         {SIMULATOR_REVISION}.\n\n\
+         {revision}.\n\n\
          Changed: on the sheet of the panel stand three screens with keys and knobs, and no dials or\n\
          radios;\n\
          the liveries are replaced by a plain one; the name, the list of the controls and that of the\n\
