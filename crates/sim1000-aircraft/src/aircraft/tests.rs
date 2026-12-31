@@ -135,7 +135,7 @@ fn the_package_holds_the_notices_and_no_livery_of_the_simulator() {
         AIRFRAME_NOTICE_FILE,
         ORIGIN_FILE,
     ];
-    let mut expected = MODEL.map(|(path, _)| path).to_vec();
+    let mut expected = MODEL.map(|(path, ..)| path).to_vec();
     expected.extend(KEPT);
     expected.extend(own);
     expected.sort_unstable();
@@ -162,11 +162,41 @@ fn the_one_livery_has_no_name_of_the_simulators_liveries() {
 }
 
 #[test]
+fn only_whole_sets_of_layers_identify_a_model() -> Result<(), AircraftError> {
+    let mut assets = Base::new().manifest.assets;
+    for (revision, surveyed) in [(SIMULATOR_REVISION, false), (SURVEY_REVISION, true)] {
+        for (path, first, second) in MODEL {
+            let file = assets.get_mut(path).ok_or_else(missing(path))?;
+            let hash = if surveyed { second } else { first };
+            hash.clone_into(&mut file.sha256);
+        }
+        assert_eq!(model_revision(&assets)?, revision);
+        assert!(origin(revision).contains(revision));
+
+        // Swap one of the three changed layers in each direction. This covers all six mixtures.
+        for (path, first, second) in MODEL {
+            if first == second {
+                continue;
+            }
+            let mut mixed = assets.clone();
+            let file = mixed.get_mut(path).ok_or_else(missing(path))?;
+            let other = if surveyed { first } else { second };
+            other.clone_into(&mut file.sha256);
+            assert!(matches!(
+                model_revision(&mixed),
+                Err(AircraftError::ModelChanged { .. })
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn a_changed_simulator_gives_a_reason_and_no_aircraft() {
     let refused = |base: Base| base.made().unwrap_err();
     assert!(Base::new().made().is_ok());
 
-    for (path, _) in MODEL {
+    for (path, ..) in MODEL {
         let changed = refused(Base::new().with(path, b"another model"));
         assert!(
             matches!(&changed, AircraftError::ModelChanged { path: found, .. } if found == path),
