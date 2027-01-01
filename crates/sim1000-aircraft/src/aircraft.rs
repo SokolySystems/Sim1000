@@ -51,15 +51,15 @@ const MODEL: [(&str, &str); 5] = [
     ),
     (
         SKIN,
-        "081af8d54da18a514087bc0a0a5e65e0d710d7daa1c58a169fb9f0ccb1a7d928",
+        "cef054c0fa822dc7a4bd5199bcb0317a65d9358d2d9e93a6159079c62c5bd05b",
     ),
     (
         CABIN,
-        "dcfc3057b1a47a9ca71aa05ad816e6e8a3e998fbdcfa3d895539e0214b4bcc89",
+        "be6a4d949296b96012673045c9b3e4448839693e8f5b6939e41639f21950910b",
     ),
     (
         SHEET,
-        "4c2be7479390f6ee37b1d1315f4ba1753cc87f751c9e9d06b237c467dafafb01",
+        "14d954ec01204c4ea637533142331362e438863a0c8c0ca9814022f798f272fd",
     ),
 ];
 
@@ -85,7 +85,7 @@ const AIRFRAME_NOTICE: &str = include_str!("../notices/airframe.txt");
 /// Where it is said what the package was made from.
 const ORIGIN_FILE: &str = "notices/origin.txt";
 /// The revision of the simulator that this crate is built with.
-const SIMULATOR_REVISION: &str = "2f27a9ad2ca256f3aadd73254a745e7a2588f526";
+const SIMULATOR_REVISION: &str = "07a0ed626c775021a8bf55d1a176ee572e3901f9";
 
 /// An aircraft package that the simulator can load.
 #[derive(Debug, Clone, PartialEq, Eq)]
